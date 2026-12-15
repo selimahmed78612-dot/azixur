@@ -162,6 +162,18 @@ jobs:
               echo "missing LCM driver: $lcm";
               exit 1;
             }
+            grep -q "&${lcm}_drv," drivers/misc/mediatek/lcm/mt65xx_lcm_list.c || {
+              echo "LCM driver not registered in mt65xx_lcm_list.c: $lcm";
+              exit 1;
+            }
+            grep -q "extern struct LCM_DRIVER ${lcm}_drv;" drivers/misc/mediatek/lcm/mt65xx_lcm_list.h || {
+              echo "LCM driver not declared in mt65xx_lcm_list.h: $lcm";
+              exit 1;
+            }
+            aarch64-linux-gnu-nm out/drivers/misc/mediatek/lcm/mt65xx_lcm_list.o | grep -q " U ${lcm}_drv$" || {
+              echo "LCM driver missing from compiled lcm_driver_list[]: $lcm";
+              exit 1;
+            }
           done
 
           # The 2.5 s power-key guard is gone: real PMIC presses must never

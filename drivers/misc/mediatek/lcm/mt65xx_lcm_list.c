@@ -76,6 +76,18 @@ struct LCM_DRIVER *lcm_driver_list[] = {
 	&ilt9882n_huaxian_yogurt_hdp_dsi_vdo_lcm_drv,
 #endif
 
+#if defined(ILT9882N_SKYWORTH_YOGURT_HDP_DSI_VDO_LCM)
+	&ilt9882n_skyworth_yogurt_hdp_dsi_vdo_lcm_drv,
+#endif
+
+#if defined(ILT9882N_TXD_YOGURT_HDP_DSI_VDO_LCM)
+	&ilt9882n_txd_yogurt_hdp_dsi_vdo_lcm_drv,
+#endif
+
+#if defined(FT8006S_TXD_YOGURT_HDP_DSI_VDO_LCM)
+	&ft8006s_txd_yogurt_hdp_dsi_vdo_lcm_drv,
+#endif
+
 #if defined(VIRTUAL_DSI_PSC_VDO_DEFAULT)
 	&virtual_dsi_psc_vdo_default,
 #endif
