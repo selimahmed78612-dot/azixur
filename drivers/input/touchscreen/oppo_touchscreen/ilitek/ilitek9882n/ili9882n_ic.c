@@ -24,7 +24,7 @@
 
 #include <linux/hardware_info.h>
 extern char Ctp_name[HARDWARE_MAX_ITEM_LONGTH];  //64
-extern int truly_version;
+static int truly_version;
 
 
 #define PROTOCL_VER_NUM		8
@@ -716,7 +716,7 @@ out:
 	else if (2 == truly_version)
 		sprintf(Ctp_name, "CDOT,ILI9882N,FW:0x%x\n", buf[3]);
 	else
-		ILI_ERR("Not fund touchscreen !");
+		sprintf(Ctp_name, "SKYWORTH,ILI9882N,FW:0x%x\n", buf[3]);
 	ILI_INFO("ilitek_tddi_ic_get_fw_ver Ctp_name is : %s\n", Ctp_name);
 
 	ILI_INFO("Firmware version = %d.%d.%d.%d\n", buf[1], buf[2], buf[3], buf[4]);
