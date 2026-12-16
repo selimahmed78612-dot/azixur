@@ -88,6 +88,22 @@ int ss_initialized;
  */
 static u32 latest_granting;
 
+/*
+ * azixur: Keep latest_granting aligned when external callers (e.g.
+ * KernelSU-Next legacy on 4.9) call avc_ss_reset(seqno) with a local
+ * counter.  Otherwise avc_insert() rejects every entry with
+ * "seqno 1 < latest_notif 2", flooding dmesg and bypassing the AVC cache.
+ */
+void selinux_sync_latest_granting(u32 seqno)
+{
+	unsigned long flags;
+
+	write_lock_irqsave(&policy_rwlock, flags);
+	if (seqno > latest_granting)
+		latest_granting = seqno;
+	write_unlock_irqrestore(&policy_rwlock, flags);
+}
+
 /* Forward declaration. */
 static int context_struct_to_string(struct context *context, char **scontext,
 				    u32 *scontext_len);

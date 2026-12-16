@@ -71,12 +71,26 @@ def main() -> int:
     text = set_symbol(text, "CONFIG_TMPFS_XATTR", "y")
     text = set_symbol(text, "CONFIG_KALLSYMS_ALL", "y")
 
-    # RAM compression and light I/O scheduler.
+    # RAM compression and lower-latency I/O scheduler.
     text = set_symbol(text, "CONFIG_ZRAM", "y")
     text = set_symbol(text, "CONFIG_ZSMALLOC", "y")
     text = set_symbol(text, "CONFIG_CRYPTO_LZ4", "y")
     text = set_symbol(text, "CONFIG_CRYPTO_LZ4HC", "y")
+    text = set_symbol(text, "CONFIG_IOSCHED_DEADLINE", "y")
+    text = set_symbol(text, "CONFIG_DEFAULT_DEADLINE", "y")
+    text = disable_symbol(text, "CONFIG_DEFAULT_CFQ")
+    text = disable_symbol(text, "CONFIG_DEFAULT_NOOP")
     text = set_symbol(text, "CONFIG_DEFAULT_IOSCHED", '"deadline"')
+
+    # Faster, lower-bufferbloat networking (BBR + FQ/FQ_CODEL).
+    text = set_symbol(text, "CONFIG_TCP_CONG_BBR", "y")
+    text = set_symbol(text, "CONFIG_NET_SCH_FQ", "y")
+    text = set_symbol(text, "CONFIG_NET_SCH_FQ_CODEL", "y")
+    text = set_symbol(text, "CONFIG_DEFAULT_BBR", "y")
+    text = disable_symbol(text, "CONFIG_DEFAULT_BIC")
+    text = disable_symbol(text, "CONFIG_DEFAULT_CUBIC")
+    text = disable_symbol(text, "CONFIG_DEFAULT_RENO")
+    text = set_symbol(text, "CONFIG_DEFAULT_TCP_CONG", '"bbr"')
 
     # Keep an oops from turning into a poweroff.  The vendor mrdump/panic
     # handler is still available for real panics, but a bad module ioctl must
@@ -85,10 +99,14 @@ def main() -> int:
     text = set_symbol(text, "CONFIG_PANIC_ON_OOPS_VALUE", "0")
     text = set_symbol(text, "CONFIG_PANIC_TIMEOUT", "5")
 
-    # Virtual sound devices (ALSA loopback / virtual MIDI / dummy card).
+    # Virtual sound / virtual mic devices (ALSA loopback / virtual MIDI / dummy card).
     text = set_symbol(text, "CONFIG_SND_ALOOP", "y")
     text = set_symbol(text, "CONFIG_SND_VIRMIDI", "y")
     text = set_symbol(text, "CONFIG_SND_DUMMY", "y")
+    text = set_symbol(text, "CONFIG_SND_SEQUENCER", "y")
+    text = set_symbol(text, "CONFIG_SND_SEQ_DUMMY", "y")
+    text = set_symbol(text, "CONFIG_SND_HRTIMER", "y")
+    text = set_symbol(text, "CONFIG_SND_USB_AUDIO", "y")
 
     # Replacement ILI9882N in-cell touchscreen (SKYWORTH/HUAXIAN/TXD).
     # Leave CONFIG_TOUCHPANEL_NOVA disabled so NT36525B stays on mediatek/NT36525B
@@ -156,6 +174,16 @@ def main() -> int:
         "CONFIG_PANIC_ON_OOPS_VALUE=0",
         "CONFIG_SND_ALOOP=y",
         "CONFIG_SND_VIRMIDI=y",
+        "CONFIG_SND_DUMMY=y",
+        "CONFIG_SND_SEQUENCER=y",
+        "CONFIG_SND_HRTIMER=y",
+        "CONFIG_DEFAULT_DEADLINE=y",
+        'CONFIG_DEFAULT_IOSCHED="deadline"',
+        "CONFIG_TCP_CONG_BBR=y",
+        "CONFIG_DEFAULT_BBR=y",
+        'CONFIG_DEFAULT_TCP_CONG="bbr"',
+        "CONFIG_NET_SCH_FQ=y",
+        "CONFIG_NET_SCH_FQ_CODEL=y",
         "CONFIG_TOUCHPANEL_OPPO=y",
         "CONFIG_TOUCHPANEL_ILITEK_ILITEK9882N=y",
         "CONFIG_PSI=y",

@@ -92,6 +92,7 @@ extern int selinux_policycap_alwaysnetwork;
 int security_mls_enabled(void);
 
 int security_load_policy(void *data, size_t len);
+void selinux_sync_latest_granting(u32 seqno);
 int security_read_policy(void **data, size_t *len);
 size_t security_policydb_len(void);
 

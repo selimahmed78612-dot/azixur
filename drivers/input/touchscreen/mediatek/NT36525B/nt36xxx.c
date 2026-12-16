@@ -2094,6 +2094,8 @@ static int __maybe_unused tid_get_lockdown_info(struct device *dev, char *out_va
 }
 
 
+static bool nvt_panel_resets_on_suspend(void);
+
 static void nvt_resume_workqueue(struct work_struct *work)
 {
 	int reset_state;
@@ -2137,7 +2139,7 @@ static void nvt_resume_workqueue(struct work_struct *work)
 	/* The OPPO LCD callback returns before the panel power rails and DSI
 	 * commands are fully settled.  The stock no-flash driver waits in its
 	 * firmware-load workqueue; keep the same ordering here. */
-	msleep(100);
+	msleep(120);
 
 #if NVT_TOUCH_SUPPORT_HW_RST
 	if (gpio_is_valid(ts->reset_gpio)) {
@@ -2175,36 +2177,6 @@ static void nvt_resume_workqueue(struct work_struct *work)
 		NVT_ERR("resume firmware info read failed\n");
 	ts->is_suspended = 0;
 
-#if WAKEUP_GESTURE
-	if (!ts->gesture_enable) {
-		//enable_irq(ts->client->irq);
-		nvt_irq_enable(1);
-#ifdef ODM_WT_EDIT
-//Bin.Su@ODM_WT.BSP.TP.FUNCTION.2019/07/04,add power on function
-//		pwr = nvt_power_on(ts, true);
-//		if(pwr != 0)
-//			NVT_ERR("nvt_power_on failed\n");
-//		power_flag = 1;
-#endif
-	}
-#else
-	//enable_irq(ts->client->irq);
-	nvt_irq_enable(1);
-#endif
-#ifdef ODM_WT_EDIT
-//Bin.Su@ODM_WT.BSP.TP.FUNCTION.2019/07/04,add power on function
-//	if(power_flag == 0){
-//		pwr = nvt_power_on(ts, true);
-//		if(pwr != 0)
-//			NVT_ERR("nvt_power_on failed\n");
-//		power_flag = 1;
-//	}
-#endif
-	nvt_irq_enable(1);
-#if NVT_TOUCH_ESD_PROTECT
-	queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
-			msecs_to_jiffies(NVT_TOUCH_ESD_CHECK_PERIOD));
-#endif /* #if NVT_TOUCH_ESD_PROTECT */
 	if (nvt_tp_usb_state == 1) {
 		if (nvt_mode_switch(MODE_CHARGE, true)) {
 				NVT_LOG("%s:usb plug in fail\n",__func__);
@@ -2219,6 +2191,16 @@ static void nvt_resume_workqueue(struct work_struct *work)
 	bTouchIsAwake = 1;
 
 	mutex_unlock(&ts->lock);
+
+	/*
+	 * Unmask outside ts->lock so an immediate touch IRQ cannot block
+	 * waiting on the mutex held by this resume worker.
+	 */
+	nvt_irq_enable(1);
+#if NVT_TOUCH_ESD_PROTECT
+	queue_delayed_work(nvt_esd_check_wq, &nvt_esd_check_work,
+			msecs_to_jiffies(NVT_TOUCH_ESD_CHECK_PERIOD));
+#endif /* #if NVT_TOUCH_ESD_PROTECT */
 
 }
 void nvt_lcd_resume_func(void)
@@ -2400,6 +2382,13 @@ return:
 extern char Lcm_name1[256];
 
 static char mtkfb_lcm_name[256] = {0};
+
+static bool nvt_panel_resets_on_suspend(void)
+{
+	return mtkfb_lcm_name[0] &&
+	       strncmp(mtkfb_lcm_name, "nt36525b_",
+		       strlen("nt36525b_")) != 0;
+}
 int nt_ctpmodule = 0;
 struct tag_videolfb {
 	u64 fb_base;
@@ -2434,6 +2423,21 @@ static int __parse_tag_videolfb(struct device_node *node)
 				"nt36525b_hlt_psc_boe_hdp_dsi_vdo_lcm"))
 			strlcpy(mtkfb_lcm_name,
 				"nt36525b_hlt_psc_boe_hdp_dsi_vdo_lcm",
+				sizeof(mtkfb_lcm_name));
+		else if (strstr(saved_command_line,
+				"ilt9882n_skyworth_yogurt_hdp_dsi_vdo_lcm"))
+			strlcpy(mtkfb_lcm_name,
+				"ilt9882n_skyworth_yogurt_hdp_dsi_vdo_lcm",
+				sizeof(mtkfb_lcm_name));
+		else if (strstr(saved_command_line,
+				"ilt9882n_txd_yogurt_hdp_dsi_vdo_lcm"))
+			strlcpy(mtkfb_lcm_name,
+				"ilt9882n_txd_yogurt_hdp_dsi_vdo_lcm",
+				sizeof(mtkfb_lcm_name));
+		else if (strstr(saved_command_line,
+				"ft8006s_txd_yogurt_hdp_dsi_vdo_lcm"))
+			strlcpy(mtkfb_lcm_name,
+				"ft8006s_txd_yogurt_hdp_dsi_vdo_lcm",
 				sizeof(mtkfb_lcm_name));
 	}
 
@@ -2967,6 +2971,8 @@ static int32_t nvt_ts_suspend(struct device *dev)
 #if MT_PROTOCOL_B
 	uint32_t i = 0;
 #endif
+	cancel_work_sync(&ts->resume_work_queue);
+
 	if (!bTouchIsAwake) {
 		NVT_LOG("Touch is already suspend\n");
 		return 0;
@@ -3011,6 +3017,15 @@ static int32_t nvt_ts_suspend(struct device *dev)
 		bTouchIsAwake = 0;
 
 		NVT_LOG("Enabled touch wakeup gesture\n");
+	} else if (nvt_panel_resets_on_suspend()) {
+		/*
+		 * Replacement LCMs such as ilt9882n_skyworth/txd and
+		 * ft8006s_txd cut VSP/VSN and toggle reset on suspend/resume,
+		 * wiping no-flash SRAM firmware.  Mark asleep so resume runs
+		 * nvt_resume_workqueue() and reloads the firmware over SPI.
+		 */
+		bTouchIsAwake = 0;
+		NVT_LOG("Panel resets on suspend; will reload FW on resume\n");
 	} else {
 		/*
 		 * Keep bTouchIsAwake = 1 and do not send 0x11.  The
@@ -3069,7 +3084,8 @@ static int32_t nvt_ts_resume(struct device *dev)
 	 * the panel comes up is delivered immediately instead of waiting for
 	 * a workqueue run and a full firmware re-download.
 	 */
-	if (bTouchIsAwake && ts->is_suspended && !ts->gesture_enable) {
+	if (bTouchIsAwake && ts->is_suspended && !ts->gesture_enable &&
+	    !nvt_panel_resets_on_suspend()) {
 		mutex_lock(&ts->lock);
 		ts->is_suspended = 0;
 		mutex_unlock(&ts->lock);

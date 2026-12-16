@@ -36,6 +36,7 @@
 #include "avc.h"
 #include "avc_ss.h"
 #include "classmap.h"
+#include "security.h"
 
 #define AVC_CACHE_SLOTS			512
 #define AVC_DEF_CACHE_THRESHOLD		512
@@ -992,6 +993,7 @@ int avc_ss_reset(u32 seqno)
 		}
 	}
 
+	selinux_sync_latest_granting(seqno);
 	avc_latest_notif_update(seqno, 0);
 	return rc;
 }

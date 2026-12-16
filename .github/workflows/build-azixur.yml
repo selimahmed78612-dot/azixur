@@ -177,12 +177,27 @@ jobs:
           done
 
           # The 2.5 s power-key guard is gone: real PMIC presses must never
-          # be dropped. The touch fast-resume path and the persistent
-          # fingerprint-HAL exec block must be linked in.
+          # be dropped. Both NT36525B fast-resume and replacement-panel FW
+          # reload resume, plus the fingerprint-HAL exec block, must link in.
           ! grep -a -q 'dropped by display-resume guard' out/vmlinux
           grep -a -q 'Controller kept awake, IRQ masked' out/vmlinux
           grep -a -q 'fast resume: controller awake, IRQ enabled' out/vmlinux
+          grep -a -q 'Panel resets on suspend; will reload FW on resume' out/vmlinux
           grep -a -q 'azixur: blocked exec of' out/vmlinux
+
+          # KernelSU-Next reboot supercall and SELinux AVC seqno sync.
+          grep -q ' T ksu_handle_sys_reboot$' "$MAP"
+          ! grep -q '^#ifdef CONFIG_KSU_SUSFS$' kernel/reboot.c
+          grep -q ' T selinux_sync_latest_granting$' "$MAP"
+
+          # Performance and virtual mic defaults.
+          grep -q '^CONFIG_DEFAULT_IOSCHED="deadline"' "$CFG"
+          grep -q '^CONFIG_TCP_CONG_BBR=y' "$CFG"
+          grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"' "$CFG"
+          grep -q '^CONFIG_NET_SCH_FQ=y' "$CFG"
+          grep -q '^CONFIG_SND_ALOOP=y' "$CFG"
+          grep -q '^CONFIG_SND_DUMMY=y' "$CFG"
+          grep -q '^CONFIG_SND_VIRMIDI=y' "$CFG"
 
           # Replacement ILI9882N touchscreen driver must be built in.
           grep -q '^CONFIG_TOUCHPANEL_OPPO=y' "$CFG"
@@ -289,12 +304,14 @@ jobs:
 
           - WiFi and Bluetooth built-in (restored after the 2 Nov GPS/FM regression)
           - 8 GiB zram swap enabled automatically at boot (LZ4)
-          - Virtual sound: ALSA loopback, dummy card, virtual MIDI
+          - Virtual mic / sound: ALSA loopback (snd-aloop), dummy card, virtual MIDI
           - ext4 unmount use-after-free fixed (the 31 Oct poweroff)
           - panic_on_oops disabled: a bad module ioctl kills only the task
-          - deadline default I/O scheduler
+          - deadline default I/O scheduler and BBR TCP congestion control
+          - SELinux AVC seqno sync fix (stops dmesg flood and restores AVC cache)
           - No power-key resume guard: every PMIC press is delivered
-          - NT36525B stays awake across screen-off: first-wake touch works
+          - NT36525B fast-resume kept; ilt9882n/ft8006s panels reload TP FW on wake
+          - KernelSU-Next reboot supercall wired for ksun flavor (v3.4.2 compatible)
           - Fingerprint HAL crash loop blocked persistently (no /data needed)
           - stock OPPO DTB and DTBO section preserved
           - All CPH2185/CPH2179 LCD panel drivers compiled in (yogurt + PSC)
