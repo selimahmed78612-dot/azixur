@@ -107,7 +107,10 @@ extract_stock_dtb() {
   local best_off best_total;
   old_size=$1;
   dtb_section_size=$2;
-  [ "$dtb_section_size" -eq 0 ] || return 1;
+  # OPPO CPH2185/CPH2179 boot images can carry an appended DTB in the kernel
+  # slot even when the header v2 DTB section is also populated; always scan
+  # old-kernel.bin so we do not replace the stock appended DTB unnecessarily.
+  : "$dtb_section_size";
 
   file_pages=$(($(align_to_page "$old_size" "$BOOT_PAGE") / BOOT_PAGE));
   dd if="$BOOTIMG" of="$AKHOME/old-kernel.bin" bs="$BOOT_PAGE" skip=1 count="$file_pages" 2>/dev/null || return 1;

@@ -105,4 +105,6 @@ obj-$(CONFIG_TOUCHSCREEN_SYNAPTICS_DSX_TD4322) += synaptics_dsx_td4322/
 #ifdef VENDOR_EDIT
 #Qicai.gu@EXP.BSP.TP, 2019-11-20, Add for common touchpanel driver
 subdir-ccflags-$(CONFIG_TOUCHPANEL_OPPO) += -I$(srctree)/drivers/misc/mediatek/include
+obj-$(CONFIG_TOUCHPANEL_OPPO) += oppo_touchscreen/
+obj-$(CONFIG_TOUCHPANEL_OPPO) += touch.o
 #endif /* VENDOR_EDIT */

@@ -90,6 +90,30 @@ def main() -> int:
     text = set_symbol(text, "CONFIG_SND_VIRMIDI", "y")
     text = set_symbol(text, "CONFIG_SND_DUMMY", "y")
 
+    # Replacement ILI9882N in-cell touchscreen (SKYWORTH/HUAXIAN/TXD).
+    # Leave CONFIG_TOUCHPANEL_NOVA disabled so NT36525B stays on mediatek/NT36525B
+    # with the fast-resume fix intact.
+    text = set_symbol(text, "CONFIG_SECTION_MISMATCH_WARN_ONLY", "y")
+    text = set_symbol(text, "CONFIG_TOUCHPANEL_OPPO", "y")
+    text = set_symbol(text, "CONFIG_TOUCHPANEL_MTK_PLATFORM", "y")
+    text = set_symbol(text, "CONFIG_TOUCHPANEL_ILITEK", "y")
+    text = set_symbol(text, "CONFIG_TOUCHPANEL_ILITEK_ILITEK9882N", "y")
+    text = disable_symbol(text, "CONFIG_OPPO_TP_APK")
+
+    # GSI compatibility (Android 11/12/13/14+ lmkd/BPF/cgroup/namespaces).
+    text = set_symbol(text, "CONFIG_PSI", "y")
+    text = set_symbol(text, "CONFIG_BPF_JIT", "y")
+    text = set_symbol(text, "CONFIG_NET_ACT_BPF", "y")
+    text = set_symbol(text, "CONFIG_NET_CLS_CGROUP", "y")
+    text = set_symbol(text, "CONFIG_NETFILTER_XT_MATCH_CGROUP", "y")
+    text = set_symbol(text, "CONFIG_CGROUP_PIDS", "y")
+    text = set_symbol(text, "CONFIG_MEMCG", "y")
+    text = set_symbol(text, "CONFIG_NAMESPACES", "y")
+    text = set_symbol(text, "CONFIG_UTS_NS", "y")
+    text = set_symbol(text, "CONFIG_IPC_NS", "y")
+    text = set_symbol(text, "CONFIG_PID_NS", "y")
+    text = set_symbol(text, "CONFIG_NET_NS", "y")
+
     # Working connectivity selection.
     text = set_symbol(text, "CONFIG_MTK_COMBO_GPS", "y")
     text = set_symbol(text, "CONFIG_MTK_FMRADIO", "y")
@@ -132,6 +156,12 @@ def main() -> int:
         "CONFIG_PANIC_ON_OOPS_VALUE=0",
         "CONFIG_SND_ALOOP=y",
         "CONFIG_SND_VIRMIDI=y",
+        "CONFIG_TOUCHPANEL_OPPO=y",
+        "CONFIG_TOUCHPANEL_ILITEK_ILITEK9882N=y",
+        "CONFIG_PSI=y",
+        "CONFIG_BPF_JIT=y",
+        "CONFIG_MEMCG=y",
+        "CONFIG_NAMESPACES=y",
     ]
     if FLAVOR == "ksun":
         required.append("CONFIG_KSU_SYSCALL_TABLE_HOOK=y")

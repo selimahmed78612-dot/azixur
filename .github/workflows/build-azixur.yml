@@ -184,6 +184,22 @@ jobs:
           grep -a -q 'fast resume: controller awake, IRQ enabled' out/vmlinux
           grep -a -q 'azixur: blocked exec of' out/vmlinux
 
+          # Replacement ILI9882N touchscreen driver must be built in.
+          grep -q '^CONFIG_TOUCHPANEL_OPPO=y' "$CFG"
+          grep -q '^CONFIG_TOUCHPANEL_ILITEK_ILITEK9882N=y' "$CFG"
+          grep -q 'ilitek9882n_spi_probe$' "$MAP"
+
+          # GSI compatibility checks (Android 11+ BPF/PSI/cgroups/namespaces).
+          grep -q '^CONFIG_PSI=y' "$CFG"
+          grep -q '^CONFIG_BPF_JIT=y' "$CFG"
+          grep -q '^CONFIG_CGROUP_BPF=y' "$CFG"
+          grep -q '^CONFIG_BPF_SYSCALL=y' "$CFG"
+          grep -q '^CONFIG_NET_CLS_CGROUP=y' "$CFG"
+          grep -q '^CONFIG_NETFILTER_XT_MATCH_CGROUP=y' "$CFG"
+          grep -q '^CONFIG_MEMCG=y' "$CFG"
+          grep -q '^CONFIG_NAMESPACES=y' "$CFG"
+          grep -q '^CONFIG_OVERLAY_FS=y' "$CFG"
+
           if [ "${AZIXUR_ENABLE_GPS_FM}" = "1" ]; then
             grep -q '^CONFIG_MTK_COMBO_GPS=y' "$CFG"
             grep -q '^CONFIG_MTK_FMRADIO=y' "$CFG"

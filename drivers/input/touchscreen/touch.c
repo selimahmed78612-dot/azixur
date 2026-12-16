@@ -31,6 +31,7 @@ struct tp_dev_name tp_dev_names[] = {
     {TP_HUAXIAN,"HUAXIAN"},
     {TP_HLT, "HLT"},
     {TP_HLT_TWO, "HLT_TWO"},
+    {TP_SKYWORTH, "SKYWORTH"},
     {TP_UNKNOWN, "UNKNOWN"},
 };
 
@@ -45,6 +46,8 @@ typedef enum {
     ili9882n_huaxian,
     nt36525b_hlt,
     nt36525b_hlt_two,/*5 supply touch panel cost reduction*/
+    ili9882n_skyworth,
+    ili9882n_txd,
 } TP_USED_INDEX;
 TP_USED_INDEX tp_used_index  = TP_INDEX_NULL;
 extern char* saved_command_line;
@@ -84,24 +87,24 @@ TP_USED_IC __init tp_judge_ic_match(void)
         return g_chip_name;
     }
 
-    if (strstr(saved_command_line, "nt36525b_hlt_yogurt_hdp_dsi_vdo")) {
-        g_tp_dev_vendor = TP_HLT;
-        tp_used_index = nt36525b_hlt;
-        g_chip_name = NT36525B;
+    if (strstr(saved_command_line, "ilt9882n_skyworth_yogurt_hdp_dsi_vdo_lcm")) {
+        g_tp_dev_vendor = TP_SKYWORTH;
+        tp_used_index = ili9882n_skyworth;
+        g_chip_name = ILI9882N;
         printk("[TP]touchpanel: g_tp_dev_vendor: %d, tp_used_index: %d\n", g_tp_dev_vendor, tp_used_index);
         return g_chip_name;
     }
 
-    /* 5 supply HLT cost recuction touch panel*/
-    if (strstr(saved_command_line, "nt36525b_hlt_two_yogurt_hdp_dsi_vdo_lcm")) {
-        g_tp_dev_vendor = TP_HLT_TWO;
-        tp_used_index = nt36525b_hlt_two;
-        g_chip_name = NT36525B;
+    if (strstr(saved_command_line, "ilt9882n_txd_yogurt_hdp_dsi_vdo_lcm")) {
+        g_tp_dev_vendor = TP_TXD;
+        tp_used_index = ili9882n_txd;
+        g_chip_name = ILI9882N;
         printk("[TP]touchpanel: g_tp_dev_vendor: %d, tp_used_index: %d\n", g_tp_dev_vendor, tp_used_index);
         return g_chip_name;
     }
 
-    pr_err("Lcd module not found\n");
+    /* Non-ILI9882N panels (e.g. NT36525B) are handled by mediatek/ drivers. */
+    pr_info("[TP] oppo_touchscreen: panel not ILI9882N, deferring\n");
     return UNKNOWN_IC;
 }
 
@@ -150,8 +153,31 @@ int tp_util_get_vendor(struct hw_resource *hw_res, struct panel_info *panel_data
         panel_data->firmware_headfile.firmware_size = sizeof(FW_20271_NF_ILI9881H_INX);
     }else if (tp_used_index == ili9882n_huaxian) {
         memcpy(panel_data->manufacture_info.version, "FA361CI00", 9);
+        if (panel_data->test_limit_name)
+            snprintf(panel_data->test_limit_name, MAX_LIMIT_DATA_LENGTH,
+                "tp/20271/LIMIT_NF_ILI9882N_HUAXIAN.ini");
         panel_data->firmware_headfile.firmware_data = FW_20271_NF_ILI9882N_HUAXIAN;
         panel_data->firmware_headfile.firmware_size = sizeof(FW_20271_NF_ILI9882N_HUAXIAN);
+    }else if (tp_used_index == ili9882n_skyworth) {
+        memcpy(panel_data->manufacture_info.version, "FA361SI07", 9);
+        if (panel_data->fw_name)
+            snprintf(panel_data->fw_name, MAX_FW_NAME_LENGTH,
+                "tp/20271/FW_NF_ILI9882N_SKYWORTH.bin");
+        if (panel_data->test_limit_name)
+            snprintf(panel_data->test_limit_name, MAX_LIMIT_DATA_LENGTH,
+                "tp/20271/LIMIT_NF_ILI9882N_SKYWORTH.ini");
+        panel_data->firmware_headfile.firmware_data = NULL;
+        panel_data->firmware_headfile.firmware_size = 0;
+    }else if (tp_used_index == ili9882n_txd) {
+        memcpy(panel_data->manufacture_info.version, "FA361TI00", 9);
+        if (panel_data->fw_name)
+            snprintf(panel_data->fw_name, MAX_FW_NAME_LENGTH,
+                "tp/20271/FW_NF_ILI9882N_BOE_B8.bin");
+        if (panel_data->test_limit_name)
+            snprintf(panel_data->test_limit_name, MAX_LIMIT_DATA_LENGTH,
+                "tp/20271/LIMIT_NF_ILI9882N_BOE_B8.ini");
+        panel_data->firmware_headfile.firmware_data = NULL;
+        panel_data->firmware_headfile.firmware_size = 0;
     }else if (tp_used_index == nt36525b_hlt_two) {
         memcpy(panel_data->manufacture_info.version, "FA361HN30", 9);
         panel_data->firmware_headfile.firmware_data = FW_20271_NF_NT36525B_HLT_TWO;
