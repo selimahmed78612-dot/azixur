@@ -2329,7 +2329,11 @@ static int ilitek_mode_switch(void *chip_data, work_mode mode, bool flag)
 
     case MODE_GESTURE:
         ILI_INFO("MODE_GESTURE flag = %d\n", flag);
+#ifdef CONFIG_TOUCHPANEL_MTK_PLATFORM
+		if (get_boot_mode() == FACTORY_BOOT)
+#else
 		if (get_boot_mode() == MSM_BOOT_MODE__FACTORY)
+#endif
 		{
 			ili_esd_check(NULL);
 			ILI_INFO("%s: in ftm_mode, load fw when resume.\n", __func__);
