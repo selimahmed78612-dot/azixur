@@ -74,6 +74,7 @@ def main() -> int:
     # RAM compression and lower-latency I/O scheduler.
     text = set_symbol(text, "CONFIG_ZRAM", "y")
     text = set_symbol(text, "CONFIG_ZSMALLOC", "y")
+    text = set_symbol(text, "CONFIG_RD_LZ4", "y")
     text = set_symbol(text, "CONFIG_CRYPTO_LZ4", "y")
     text = set_symbol(text, "CONFIG_CRYPTO_LZ4HC", "y")
     text = set_symbol(text, "CONFIG_IOSCHED_DEADLINE", "y")

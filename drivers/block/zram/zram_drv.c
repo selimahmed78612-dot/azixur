@@ -2250,7 +2250,7 @@ static void __exit zram_exit(void)
  * sys_swapon() is not exported, so this helper only works with built-in zram
  * (CONFIG_ZRAM=y), which is what the azixur defconfig uses.
  */
-#define AZIXUR_ZRAM_SIZE	(8ULL << 30)
+#define AZIXUR_ZRAM_SIZE	(3ULL << 30)
 #define AZIXUR_SWAP_PATH	"/dev/block/zram0"
 #define AZIXUR_SWAP_RETRIES	12
 
@@ -2402,7 +2402,7 @@ static void azixur_zram_swap_fn(struct work_struct *work)
 		pr_err("azixur-zram: swapon failed: %d\n", ret);
 		retry_needed = true;
 	} else {
-		pr_info("azixur-zram: 8 GiB zram swap active\n");
+		pr_info("azixur-zram: 3 GiB zram swap active\n");
 	}
 
 out:
@@ -2427,17 +2427,17 @@ static int __init azixur_zram_setup(void)
 	if (!zram_devices)
 		return 0;
 
-	/* Match the vendor's large-zram tuning even if swap_enable.sh fails. */
-	vm_swappiness = 160;
-	direct_vm_swappiness = 60;
+	/* Balanced 3 GiB LZ4 zram tuning for smooth 4 GB RAM + gaming. */
+	vm_swappiness = 70;
+	direct_vm_swappiness = 40;
 
 	if (!init_done(zram_devices)) {
 		ret = azixur_zram_set_disksize(zram_devices, AZIXUR_ZRAM_SIZE);
 		if (ret < 0)
-			pr_err("azixur-zram: cannot set 8 GiB disksize: %d\n",
+			pr_err("azixur-zram: cannot set 3 GiB disksize: %d\n",
 				ret);
 		else
-			pr_info("azixur-zram: zram0 disksize set to 8 GiB\n");
+			pr_info("azixur-zram: zram0 disksize set to 3 GiB\n");
 	}
 
 	INIT_DELAYED_WORK(&azixur_zram_swap_work, azixur_zram_swap_fn);
