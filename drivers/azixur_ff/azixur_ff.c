@@ -25,6 +25,7 @@
 
 #include <linux/azixur_ff_core.h>
 #include <linux/azixur_ff.h>
+#include "azixur_ff_net.h"
 
 #define AZIXUR_FF_MAX_HIDDEN 64
 
@@ -178,7 +179,7 @@ static long azixur_ff_ioctl(struct file *file, unsigned int cmd,
 			return -EFAULT;
 		return azixur_ff_hide_pid((pid_t)preq.pid, false);
 	default:
-		return -ENOTTY;
+		return azixur_ff_net_ioctl(cmd, arg);
 	}
 }
 
@@ -200,16 +201,21 @@ static int __init azixur_ff_init(void)
 
 	memset(azixur_ff_hidden_pids, 0, sizeof(azixur_ff_hidden_pids));
 	ret = misc_register(&azixur_ff_miscdev);
-	if (ret)
+	if (ret) {
 		pr_err("azixur_ff: misc_register failed %d\n", ret);
-	else
-		pr_info("azixur_ff: built-in support ready minor=%d\n",
-			azixur_ff_miscdev.minor);
-	return ret;
+		return ret;
+	}
+	ret = azixur_ff_net_init();
+	if (ret)
+		pr_err("azixur_ff: net init failed %d\n", ret);
+	pr_info("azixur_ff: built-in support ready minor=%d\n",
+		azixur_ff_miscdev.minor);
+	return 0;
 }
 
 static void __exit azixur_ff_exit(void)
 {
+	azixur_ff_net_exit();
 	misc_deregister(&azixur_ff_miscdev);
 }
 
