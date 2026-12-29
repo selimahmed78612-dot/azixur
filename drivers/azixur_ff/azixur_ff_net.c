@@ -136,11 +136,6 @@ static bool ff_is_telemetry_cmd(u16 cmd)
 	}
 }
 
-static bool ff_is_handshake_cmd(u16 cmd)
-{
-	return ff_is_special_cmd(cmd) || cmd == 447 || cmd == 448;
-}
-
 static int ff_parse_pkt(const u8 *pkt, unsigned int len, struct ff_pkt_info *pi)
 {
 	u16 cmd = 0, oid = 0, ln = 0;
@@ -239,69 +234,22 @@ static bool ff_ident_scrub(u8 *buf, u32 len)
 	return changed;
 }
 
-static inline u8 ff_ascii_lower(u8 c)
-{
-	return (c >= 'A' && c <= 'Z') ? (u8)(c + 32) : c;
-}
-
-static bool ff_has_marker(const u8 *buf, u32 len)
-{
-	static const char * const markers[] = {
-		"hack", "cheat", "frida", "magisk", "xposed", "substrate",
-		"gameguardian", "emulator", "proxy", "vpn", "debugger",
-		"inject", "overclock", "clevertap", "deviceid",
-		"android_id", "mac_address", "imei", "report", "blacklist",
-		"suspicious", "abnormal", "macro", "memory",
-		"banreport", "anticheat", "anti-cheat", "ffantihack",
-		"gin_check", "ggpinfo", "kernelsu", "susfs", "shamiko",
-		"zygisk", "lsposed", "selinux", "bootloader", "verifiedboot",
-		"usb_debug", "root", "mount", "ptrace", "hook",
-		"wallhack", "aimbot", "speedhack", "teleport"
-	};
-	u32 m;
-
-	for (m = 0; m < ARRAY_SIZE(markers); m++) {
-		const char *mk = markers[m];
-		u32 mlen = strlen(mk);
-		u32 i;
-		bool ok;
-
-		if (mlen > len)
-			continue;
-		for (i = 0; i + mlen <= len; i++) {
-			u32 j;
-
-			ok = true;
-			for (j = 0; j < mlen; j++) {
-				if (ff_ascii_lower(buf[i + j]) != (u8)mk[j]) {
-					ok = false;
-					break;
-				}
-			}
-			if (ok)
-				return true;
-		}
-	}
-	return false;
-}
-
 static bool ff_sanitize_payload(u8 *buf, u32 len, u16 cmd)
 {
-	bool changed = false;
-
+	/*
+	 * Strict whitelist only: zero payloads for known telemetry/report
+	 * commands and scrub configured identity strings.  Never inspects
+	 * arbitrary gameplay payloads for marker substrings — player names,
+	 * chat or item text can legitimately contain words like "root",
+	 * "report" or "memory", and zeroing those packets corrupts gameplay.
+	 */
 	if (!len)
 		return false;
 	if (ff_is_telemetry_cmd(cmd)) {
 		memset(buf, 0, len);
 		return true;
 	}
-	if (ff_ident_scrub(buf, len))
-		changed = true;
-	if (!ff_is_handshake_cmd(cmd) && ff_has_marker(buf, len)) {
-		memset(buf, 0, len);
-		return true;
-	}
-	return changed;
+	return ff_ident_scrub(buf, len);
 }
 
 static bool ff_process_payload(u8 *payload, u32 plen)
