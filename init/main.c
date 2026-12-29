@@ -398,9 +398,12 @@ static void __init azixur_ff_spoof_cmdline(char *cmdline)
 					"R9XQ8K2M7P4L6T5");
 	azixur_ff_replace_cmdline_value(cmdline, "androidboot.uniqueno=",
 					"7f3a9c2e5b8d41");
-	azixur_ff_replace_cmdline_value(cmdline,
-					"androidboot.verifiedbootstate=",
-					"green");
+	/*
+	 * Do NOT rewrite androidboot.verifiedbootstate here: Android init reads
+	 * it before mounting /system. Faking "green" (locked) makes fs_mgr
+	 * refuse AVB verification on this unlocked bootloader, so early mount
+	 * fails and init panics/reboots during boot.
+	 */
 	pr_info("azixur_ff: boot identity spoofed\n");
 }
 #endif
