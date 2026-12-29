@@ -111,14 +111,22 @@ static bool ff_is_telemetry_cmd(u16 cmd)
 	case 633:   /* RUDP_LOG_PARTY_PLAYMUSICBEAT */
 	case 635:   /* RUDP_COIN_BONUS_REPORT */
 	case 642:   /* RUDP_C2S_REPORT */
+	case 771:   /* RUDP_C2S_QuitFeedbackSelected */
 	case 1026:  /* RUDP_C2S_SYSTEM_INFO */
+	case 1036:  /* RUDP_C2S_FRIENDOB_DATA_CHECK */
 	case 1079:  /* RUDP_C2S_GIN_CHECK_INFO */
 	case 1087:  /* RUDP_C2S_Voice_BeReported_Punish */
 	case 1364:  /* RUDP_C2S_GGPInfoExt */
+	case 2041:  /* RUDP_UGC_DebugBreakPoint */
+	case 2042:  /* RUDP_UGC_DebugCmd */
 	case 2045:  /* RUDP_UGC_ConsoleLog */
+	case 2046:  /* RUDP_UGC_DebugGMCmd */
 	case 2048:  /* RUDP_UGC_DebugInformation */
+	case 2053:  /* RUDP_UGC_FEDebug_Database_Sync */
+	case 2060:  /* RUDP_UGC_FEDebug_Database_Get */
 	case 2200:  /* RUDP_UGC_AssertInformation */
 	case 3564:  /* RUDP_C2S_LobbySocialArea_ReportCustomRoomId */
+	case 3703:  /* RUDP_C2S_ADMINABUSE_TRIGGER_EVENT */
 		return true;
 	default:
 		return false;
@@ -240,7 +248,12 @@ static bool ff_has_marker(const u8 *buf, u32 len)
 		"gameguardian", "emulator", "proxy", "vpn", "debugger",
 		"inject", "overclock", "clevertap", "deviceid",
 		"android_id", "mac_address", "imei", "report", "blacklist",
-		"suspicious", "abnormal", "macro", "memory"
+		"suspicious", "abnormal", "macro", "memory",
+		"banreport", "anticheat", "anti-cheat", "ffantihack",
+		"gin_check", "ggpinfo", "kernelsu", "susfs", "shamiko",
+		"zygisk", "lsposed", "selinux", "bootloader", "verifiedboot",
+		"usb_debug", "root", "mount", "ptrace", "hook",
+		"wallhack", "aimbot", "speedhack", "teleport"
 	};
 	u32 m;
 
