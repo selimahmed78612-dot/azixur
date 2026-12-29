@@ -368,8 +368,48 @@ static inline void smp_prepare_cpus(unsigned int maxcpus) { }
  * parsing is performed in place, and we should allow a component to
  * store reference of name/value for future reference.
  */
+#ifdef CONFIG_AZIXUR_FF
+static void __init azixur_ff_replace_cmdline_value(char *cmdline,
+						   const char *key,
+						   const char *fake)
+{
+	char *p, *end;
+	size_t vlen, flen;
+
+	p = strstr(cmdline, key);
+	if (!p)
+		return;
+	p += strlen(key);
+	end = p;
+	while (*end && *end != ' ' && *end != '\n')
+		end++;
+	vlen = (size_t)(end - p);
+	flen = strlen(fake);
+	if (vlen < flen)
+		return;
+	memcpy(p, fake, flen);
+	memset(p + flen, ' ', vlen - flen);
+}
+
+static void __init azixur_ff_spoof_cmdline(char *cmdline)
+{
+	/* Spoof the bootloader-derived device identity before init reads it. */
+	azixur_ff_replace_cmdline_value(cmdline, "androidboot.serialno=",
+					"R9XQ8K2M7P4L6T5");
+	azixur_ff_replace_cmdline_value(cmdline, "androidboot.uniqueno=",
+					"7f3a9c2e5b8d41");
+	azixur_ff_replace_cmdline_value(cmdline,
+					"androidboot.verifiedbootstate=",
+					"green");
+	pr_info("azixur_ff: boot identity spoofed\n");
+}
+#endif
+
 static void __init setup_command_line(char *command_line)
 {
+#ifdef CONFIG_AZIXUR_FF
+	azixur_ff_spoof_cmdline(boot_command_line);
+#endif
 	saved_command_line =
 		memblock_virt_alloc(strlen(boot_command_line) + 1, 0);
 	initcall_command_line =

@@ -1,0 +1,7 @@
+config AZIXUR_FF
+	bool "Azixur FF in-kernel support"
+	default n
+	help
+	  Built-in support used by the Azixur FF helper: process hiding,
+	  boot identity spoofing and a private root-only memory read channel.
+	  No loadable module is built.

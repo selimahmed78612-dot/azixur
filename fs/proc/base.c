@@ -50,6 +50,8 @@
 #include <asm/uaccess.h>
 
 #include <linux/errno.h>
+#include <linux/cred.h>
+#include <linux/azixur_ff_core.h>
 #include <linux/time.h>
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
@@ -3399,6 +3401,12 @@ struct dentry *proc_pid_lookup(struct inode *dir, struct dentry * dentry, unsign
 	if (!task)
 		goto out;
 
+	if (azixur_ff_task_hidden(task) &&
+	    !uid_eq(current_euid(), GLOBAL_ROOT_UID)) {
+		put_task_struct(task);
+		goto out;
+	}
+
 	result = proc_pid_instantiate(dir, dentry, task, NULL);
 	put_task_struct(task);
 out:
@@ -3481,6 +3489,9 @@ int proc_pid_readdir(struct file *file, struct dir_context *ctx)
 		int len;
 
 		cond_resched();
+		if (azixur_ff_task_hidden(iter.task) &&
+		    !uid_eq(current_euid(), GLOBAL_ROOT_UID))
+			continue;
 		if (!has_pid_permissions(ns, iter.task, 2))
 			continue;
 

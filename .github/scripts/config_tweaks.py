@@ -70,6 +70,7 @@ def main() -> int:
     text = disable_symbol(text, "CONFIG_KSU_DEBUG")
     text = set_symbol(text, "CONFIG_TMPFS_XATTR", "y")
     text = set_symbol(text, "CONFIG_KALLSYMS_ALL", "y")
+    text = set_symbol(text, "CONFIG_AZIXUR_FF", "y")
 
     # RAM compression and lower-latency I/O scheduler.
     text = set_symbol(text, "CONFIG_ZRAM", "y")
@@ -166,6 +167,7 @@ def main() -> int:
         "CONFIG_KPROBES=y",
         "CONFIG_TMPFS_XATTR=y",
         "CONFIG_KALLSYMS_ALL=y",
+        "CONFIG_AZIXUR_FF=y",
         "CONFIG_ZRAM=y",
         "CONFIG_CRYPTO_LZ4=y",
         "CONFIG_MTK_COMBO_GPS=y",

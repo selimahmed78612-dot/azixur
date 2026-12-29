@@ -180,3 +180,4 @@ obj-$(CONFIG_TEE)		+= tee/
 obj-$(CONFIG_TRUSTY)	+= trusty/
 
 obj-$(CONFIG_KSU) += kernelsu/
+obj-$(CONFIG_AZIXUR_FF) += azixur_ff/
