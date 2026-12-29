@@ -12,6 +12,7 @@
 #define DEBUG		/* Enable initcall_debug */
 
 #include <linux/types.h>
+#include <linux/azixur_ff_core.h>
 #include <linux/module.h>
 #include <linux/proc_fs.h>
 #include <linux/kernel.h>
@@ -395,9 +396,9 @@ static void __init azixur_ff_spoof_cmdline(char *cmdline)
 {
 	/* Spoof the bootloader-derived device identity before init reads it. */
 	azixur_ff_replace_cmdline_value(cmdline, "androidboot.serialno=",
-					"R9XQ8K2M7P4L6T5");
+					AZIXUR_FF_FAKE_SERIAL);
 	azixur_ff_replace_cmdline_value(cmdline, "androidboot.uniqueno=",
-					"7f3a9c2e5b8d41");
+					AZIXUR_FF_FAKE_UNIQUENO);
 	/*
 	 * Do NOT rewrite androidboot.verifiedbootstate here: Android init reads
 	 * it before mounting /system. Faking "green" (locked) makes fs_mgr

@@ -22,6 +22,7 @@
 #include <linux/cred.h>
 #include <linux/capability.h>
 #include <linux/string.h>
+#include <linux/of.h>
 
 #include <linux/azixur_ff_core.h>
 #include <linux/azixur_ff.h>
@@ -195,11 +196,52 @@ static struct miscdevice azixur_ff_miscdev = {
 	.mode = 0600,
 };
 
+#ifdef CONFIG_OF
+static void __init azixur_ff_spoof_dt_serial(void)
+{
+	struct device_node *np;
+	struct property *prop;
+	char *name, *val;
+
+	np = of_find_node_by_path("/firmware/android");
+	if (!np) {
+		pr_warn("azixur_ff: /firmware/android DT node not found\n");
+		return;
+	}
+
+	prop = kzalloc(sizeof(*prop), GFP_KERNEL);
+	name = kstrdup("serialno", GFP_KERNEL);
+	val = kmalloc(sizeof(AZIXUR_FF_FAKE_SERIAL), GFP_KERNEL);
+	if (!prop || !name || !val) {
+		kfree(prop);
+		kfree(name);
+		kfree(val);
+		of_node_put(np);
+		return;
+	}
+	memcpy(val, AZIXUR_FF_FAKE_SERIAL, sizeof(AZIXUR_FF_FAKE_SERIAL));
+	prop->name = name;
+	prop->value = val;
+	prop->length = sizeof(AZIXUR_FF_FAKE_SERIAL);
+
+	if (of_update_property(np, prop)) {
+		pr_warn("azixur_ff: failed to update DT serialno\n");
+		kfree(prop);
+		kfree(name);
+		kfree(val);
+	}
+	of_node_put(np);
+}
+#else
+static inline void __init azixur_ff_spoof_dt_serial(void) { }
+#endif
+
 static int __init azixur_ff_init(void)
 {
 	int ret;
 
 	memset(azixur_ff_hidden_pids, 0, sizeof(azixur_ff_hidden_pids));
+	azixur_ff_spoof_dt_serial();
 	ret = misc_register(&azixur_ff_miscdev);
 	if (ret) {
 		pr_err("azixur_ff: misc_register failed %d\n", ret);
