@@ -430,10 +430,17 @@ static unsigned int ff_nf_hook(void *priv, struct sk_buff *skb,
 
 	if (!skb)
 		return NF_ACCEPT;
+	/*
+	 * Never call sock_i_uid() here: this hook runs for every IPv4 packet
+	 * (including TCP SYN/SYN-ACK traffic where skb->sk can be a request
+	 * socket without sk_socket), and sock_i_uid() dereferences
+	 * sk->sk_socket.  sk->sk_uid is the immutable socket credential set at
+	 * creation time and is safe for any struct sock.
+	 */
 	sk = skb->sk ? skb->sk : state->sk;
 	if (!sk)
 		return NF_ACCEPT;
-	uid = sock_i_uid(sk);
+	uid = sk->sk_uid;
 
 	nhoff = skb_network_offset(skb);
 	if (nhoff < 0)
