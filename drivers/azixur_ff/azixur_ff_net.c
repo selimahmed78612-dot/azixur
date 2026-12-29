@@ -113,6 +113,7 @@ static bool ff_is_telemetry_cmd(u16 cmd)
 	case 642:   /* RUDP_C2S_REPORT */
 	case 1026:  /* RUDP_C2S_SYSTEM_INFO */
 	case 1079:  /* RUDP_C2S_GIN_CHECK_INFO */
+	case 1087:  /* RUDP_C2S_Voice_BeReported_Punish */
 	case 1364:  /* RUDP_C2S_GGPInfoExt */
 	case 2045:  /* RUDP_UGC_ConsoleLog */
 	case 2048:  /* RUDP_UGC_DebugInformation */
@@ -408,6 +409,7 @@ static unsigned int ff_nf_hook(void *priv, struct sk_buff *skb,
 	int nhoff;
 	u32 ihl, plen, payoff, uhlen;
 	unsigned int ret = NF_ACCEPT;
+	unsigned long flags;
 	struct iphdr *iph2;
 	struct udphdr *uh2;
 	u8 *base, *payload;
@@ -444,14 +446,14 @@ static unsigned int ff_nf_hook(void *priv, struct sk_buff *skb,
 	if ((u64)payoff + plen > skb->len)
 		return NF_ACCEPT;
 
-	spin_lock(&ff_net.lock);
+	spin_lock_irqsave(&ff_net.lock, flags);
 	if (!ff_net.uid_set || !uid_eq(ff_net.uid, uid)) {
-		spin_unlock(&ff_net.lock);
+		spin_unlock_irqrestore(&ff_net.lock, flags);
 		return NF_ACCEPT;
 	}
 	ff_store_sample_locked(skb, payoff, plen);
 	if (!ff_net.keys_enabled) {
-		spin_unlock(&ff_net.lock);
+		spin_unlock_irqrestore(&ff_net.lock, flags);
 		return NF_ACCEPT;
 	}
 	ff_net.stats.packets++;
@@ -481,7 +483,7 @@ static unsigned int ff_nf_hook(void *priv, struct sk_buff *skb,
 	}
 	ret = NF_ACCEPT;
 unlock_out:
-	spin_unlock(&ff_net.lock);
+	spin_unlock_irqrestore(&ff_net.lock, flags);
 	return ret;
 }
 
