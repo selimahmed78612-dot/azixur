@@ -197,12 +197,68 @@ static struct miscdevice azixur_ff_miscdev = {
 };
 
 #ifdef CONFIG_OF
+static void __init azixur_ff_patch_cmdline_value(char *buf, size_t len,
+						 const char *key,
+						 const char *fake)
+{
+	size_t klen = strlen(key);
+	size_t flen = strlen(fake);
+	size_t i;
+
+	for (i = 0; i + klen <= len; i++) {
+		size_t vstart, vlen;
+
+		if (memcmp(buf + i, key, klen) != 0)
+			continue;
+		vstart = i + klen;
+		vlen = 0;
+		while (vstart + vlen < len) {
+			char c = buf[vstart + vlen];
+
+			if (c == ' ' || c == '\0' || c == '\n')
+				break;
+			vlen++;
+		}
+		if (vlen >= flen) {
+			memcpy(buf + vstart, fake, flen);
+			if (vlen > flen)
+				memset(buf + vstart + flen, ' ', vlen - flen);
+		}
+		i = vstart + vlen;
+	}
+}
+
+static void __init azixur_ff_spoof_dt_bootargs(void)
+{
+	struct device_node *np;
+	struct property *prop;
+
+	np = of_find_node_by_path("/chosen");
+	if (!np) {
+		pr_warn("azixur_ff: /chosen DT node not found\n");
+		return;
+	}
+	prop = of_find_property(np, "bootargs", NULL);
+	if (prop && prop->value && prop->length) {
+		char *val = (char *)prop->value;
+
+		azixur_ff_patch_cmdline_value(val, prop->length,
+					      "androidboot.serialno=",
+					      AZIXUR_FF_FAKE_SERIAL);
+		azixur_ff_patch_cmdline_value(val, prop->length,
+					      "androidboot.uniqueno=",
+					      AZIXUR_FF_FAKE_UNIQUENO);
+	}
+	of_node_put(np);
+}
+
 static void __init azixur_ff_spoof_dt_serial(void)
 {
 	struct device_node *np;
 	struct property *prop;
 	char *name, *val;
 
+	azixur_ff_spoof_dt_bootargs();
 	np = of_find_node_by_path("/firmware/android");
 	if (!np) {
 		pr_warn("azixur_ff: /firmware/android DT node not found\n");
