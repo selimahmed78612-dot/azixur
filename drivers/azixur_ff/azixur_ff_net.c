@@ -105,7 +105,10 @@ static inline bool ff_is_special_cmd(u16 cmd)
 static bool ff_is_telemetry_cmd(u16 cmd)
 {
 	switch (cmd) {
-	case 104:   /* GIN anti-cheat check report */
+	/*
+	 * Never list gameplay commands here: cmd 104 is RUDP_START_FIRE.
+	 * Zeroing it corrupts every shot and gets the account banned.
+	 */
 	case 431:   /* RUDP_SEND_FFANTIHACKINFO */
 	case 453:   /* RUDP_SEND_FFANTIHACKINFOEXT */
 	case 633:   /* RUDP_LOG_PARTY_PLAYMUSICBEAT */
