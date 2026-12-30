@@ -276,13 +276,17 @@ static bool ff_process_payload(u8 *payload, u32 plen)
 		goto out;
 
 	if (pi.fl & FF_FL_TEA) {
-		if (ff_is_special_cmd(pi.cmd)) {
+		/*
+		 * Match MUDPSession.GetPayloadKey(): special commands always use
+		 * the static target secret; non-special commands use the session
+		 * key only while a session key is loaded/active, otherwise fall
+		 * back to the target secret (lobby/login before session setup).
+		 */
+		if (ff_is_special_cmd(pi.cmd) || ff_net.session_len < 16) {
 			if (ff_net.secret_len < 16)
 				goto out;
 			tea_key = ff_net.secret_key;
 		} else {
-			if (ff_net.session_len < 16)
-				goto out;
 			tea_key = ff_net.session_key;
 		}
 		plain_len = azixur_ff_tea_decrypt(body, pi.ln, tea_key,
@@ -306,7 +310,7 @@ static bool ff_process_payload(u8 *payload, u32 plen)
 		ff_net.stats.rewritten++;
 		changed = true;
 	} else if (pi.fl & FF_FL_XOR) {
-		if (ff_net.session_len < 16 || !ff_net.xcache_valid)
+		if (!ff_net.xcache_valid)
 			goto out;
 		plain_len = azixur_ff_xor_decrypt(&ff_net.xcache, pi.cmd,
 						  body, pi.ln, plain, 2048,
@@ -534,6 +538,13 @@ static long ff_ioctl_set_keys(unsigned long arg)
 		azixur_ff_xor_cache_init(&ff_net.xcache,
 					 ff_net.session_key,
 					 ff_net.session_len);
+		ff_net.xcache_valid = true;
+	} else if (req.secret_len >= 16) {
+		/* Lobby/login before session key: GetPayloadKey() falls back
+		 * to the target secret for non-special commands as well. */
+		azixur_ff_xor_cache_init(&ff_net.xcache,
+					 ff_net.secret_key,
+					 ff_net.secret_len);
 		ff_net.xcache_valid = true;
 	} else {
 		ff_net.xcache_valid = false;
