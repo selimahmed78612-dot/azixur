@@ -68,8 +68,10 @@ struct ff_net_state {
 	u8 session_len;
 	u8 secret_key[AZIXUR_FF_MAX_KEY];
 	u8 session_key[AZIXUR_FF_MAX_KEY];
-	struct azixur_ff_xor_cache xcache;
+	struct azixur_ff_xor_cache xcache;	/* session-key XOR cache */
 	bool xcache_valid;
+	struct azixur_ff_xor_cache xcache_secret; /* secret-key XOR cache */
+	bool xcache_secret_valid;
 	struct ff_ident_pair pairs[AZIXUR_FF_MAX_PAIRS];
 	u32 pair_count;
 	struct ff_sample samples[AZIXUR_FF_SAMPLE_RING];
@@ -252,47 +254,107 @@ static bool ff_sanitize_payload(u8 *buf, u32 len, u16 cmd)
 	return ff_ident_scrub(buf, len);
 }
 
-static bool ff_process_payload(u8 *payload, u32 plen)
+/*
+ * Try the active session key first for non-special commands, then fall back
+ * to the static target secret.  The TEA decoder validates the 7-byte zero
+ * trailer, so a wrong key is rejected with overwhelming probability.  This
+ * removes the 20-50 ms key-transition race where a session-key packet could
+ * arrive before keyd noticed the active flag (or a secret-key packet could
+ * arrive just after keyd loaded the new session key).
+ */
+static int ff_tea_decrypt_for(const struct ff_pkt_info *pi, const u8 *body,
+			      u8 *plain, const u8 **key_out)
+{
+	int n;
+
+	if (ff_is_special_cmd(pi->cmd)) {
+		if (ff_net.secret_len < 16)
+			return -1;
+		*key_out = ff_net.secret_key;
+		return azixur_ff_tea_decrypt(body, pi->ln, *key_out,
+					     plain, 2048);
+	}
+	if (ff_net.session_len >= 16) {
+		n = azixur_ff_tea_decrypt(body, pi->ln, ff_net.session_key,
+					  plain, 2048);
+		if (n >= 0) {
+			*key_out = ff_net.session_key;
+			return n;
+		}
+	}
+	if (ff_net.secret_len >= 16) {
+		*key_out = ff_net.secret_key;
+		return azixur_ff_tea_decrypt(body, pi->ln, *key_out,
+					     plain, 2048);
+	}
+	return -1;
+}
+
+/* Try both the session-key and secret-key XOR MAC caches. */
+static int ff_xor_decrypt_for(u16 cmd, const u8 *body, unsigned int len,
+			      u8 *plain, u32 *nonce,
+			      const struct azixur_ff_xor_cache **cache_out)
+{
+	int n;
+
+	if (ff_net.xcache_valid) {
+		n = azixur_ff_xor_decrypt(&ff_net.xcache, cmd, body, len,
+					  plain, 2048, nonce);
+		if (n >= 0) {
+			*cache_out = &ff_net.xcache;
+			return n;
+		}
+	}
+	if (ff_net.xcache_secret_valid) {
+		n = azixur_ff_xor_decrypt(&ff_net.xcache_secret, cmd, body,
+					  len, plain, 2048, nonce);
+		if (n >= 0) {
+			*cache_out = &ff_net.xcache_secret;
+			return n;
+		}
+	}
+	return -1;
+}
+
+/*
+ * Return 1 if payload was rewritten, 0 if unchanged, -1 if the packet must
+ * be dropped.  Telemetry commands are dropped rather than passed through
+ * unchanged whenever the key/crypto state cannot sanitize them safely.
+ */
+static int ff_process_payload(u8 *payload, u32 plen)
 {
 	struct ff_pkt_info pi;
 	u8 *body;
-	const u8 *tea_key;
+	const u8 *tea_key = NULL;
+	const struct azixur_ff_xor_cache *xor_cache = NULL;
 	u8 *plain = NULL, *cipher = NULL;
 	int plain_len;
 	u32 nonce = 0;
 	bool changed = false;
+	int ret = 0;
 
 	if (ff_parse_pkt(payload, plen, &pi) < 0) {
 		ff_net.stats.parse_fail++;
-		return false;
+		return 0;
 	}
 	ff_net.stats.parsed++;
 	if (!pi.ln)
-		return false;
+		return 0;
 	body = payload + pi.body_off;
 	plain = kmalloc(2048, GFP_ATOMIC);
 	cipher = kmalloc(2048, GFP_ATOMIC);
-	if (!plain || !cipher)
+	if (!plain || !cipher) {
+		if (ff_is_telemetry_cmd(pi.cmd))
+			ret = -1;
 		goto out;
+	}
 
 	if (pi.fl & FF_FL_TEA) {
-		/*
-		 * Match MUDPSession.GetPayloadKey(): special commands always use
-		 * the static target secret; non-special commands use the session
-		 * key only while a session key is loaded/active, otherwise fall
-		 * back to the target secret (lobby/login before session setup).
-		 */
-		if (ff_is_special_cmd(pi.cmd) || ff_net.session_len < 16) {
-			if (ff_net.secret_len < 16)
-				goto out;
-			tea_key = ff_net.secret_key;
-		} else {
-			tea_key = ff_net.session_key;
-		}
-		plain_len = azixur_ff_tea_decrypt(body, pi.ln, tea_key,
-						  plain, 2048);
+		plain_len = ff_tea_decrypt_for(&pi, body, plain, &tea_key);
 		if (plain_len < 0) {
 			ff_net.stats.parse_fail++;
+			if (ff_is_telemetry_cmd(pi.cmd))
+				ret = -1;
 			goto out;
 		}
 		changed = ff_sanitize_payload(plain, (u32)plain_len, pi.cmd);
@@ -303,6 +365,8 @@ static bool ff_process_payload(u8 *payload, u32 plen)
 						      tea_key, cipher, 2048);
 			if (n != (int)pi.ln) {
 				changed = false;
+				if (ff_is_telemetry_cmd(pi.cmd))
+					ret = -1;
 				goto out;
 			}
 			memcpy(body, cipher, pi.ln);
@@ -310,25 +374,26 @@ static bool ff_process_payload(u8 *payload, u32 plen)
 		ff_net.stats.rewritten++;
 		changed = true;
 	} else if (pi.fl & FF_FL_XOR) {
-		if (!ff_net.xcache_valid)
-			goto out;
-		plain_len = azixur_ff_xor_decrypt(&ff_net.xcache, pi.cmd,
-						  body, pi.ln, plain, 2048,
-						  &nonce);
+		plain_len = ff_xor_decrypt_for(pi.cmd, body, pi.ln, plain,
+					       &nonce, &xor_cache);
 		if (plain_len < 0) {
 			ff_net.stats.parse_fail++;
+			if (ff_is_telemetry_cmd(pi.cmd))
+				ret = -1;
 			goto out;
 		}
 		changed = ff_sanitize_payload(plain, (u32)plain_len, pi.cmd);
 		if (!changed)
 			goto out;
 		{
-			int n = azixur_ff_xor_encrypt(&ff_net.xcache, pi.cmd,
+			int n = azixur_ff_xor_encrypt(xor_cache, pi.cmd,
 						      nonce, plain,
 						      (u32)plain_len,
 						      cipher, 2048);
 			if (n != (int)pi.ln) {
 				changed = false;
+				if (ff_is_telemetry_cmd(pi.cmd))
+					ret = -1;
 				goto out;
 			}
 			memcpy(body, cipher, pi.ln);
@@ -342,11 +407,13 @@ static bool ff_process_payload(u8 *payload, u32 plen)
 	}
 
 out:
-	if (changed)
+	if (changed && ret >= 0)
 		payload[1] = azixur_ff_crc7_buf(payload + 2, plen - 2);
+	if (changed && ret >= 0)
+		ret = 1;
 	kfree(plain);
 	kfree(cipher);
-	return changed;
+	return ret;
 }
 
 static void ff_store_sample_locked(struct sk_buff *skb, u32 payoff, u32 plen)
@@ -445,16 +512,24 @@ static unsigned int ff_nf_hook(void *priv, struct sk_buff *skb,
 	iph2 = (struct iphdr *)base;
 	uh2 = (struct udphdr *)(base + ihl);
 	payload = (u8 *)uh2 + sizeof(struct udphdr);
-	if (ff_process_payload(payload, plen)) {
-		uhlen = ntohs(uh2->len);
-		uh2->check = 0;
-		sum = csum_partial((u8 *)uh2, (int)uhlen, 0);
-		sum = csum_tcpudp_magic(iph2->saddr, iph2->daddr,
-					uhlen, IPPROTO_UDP, sum);
-		uh2->check = csum_fold(sum);
-		if (uh2->check == 0)
-			uh2->check = CSUM_MANGLED_0;
-		skb->ip_summed = CHECKSUM_NONE;
+	{
+		int pr = ff_process_payload(payload, plen);
+
+		if (pr < 0) {
+			ret = NF_DROP;
+			goto unlock_out;
+		}
+		if (pr > 0) {
+			uhlen = ntohs(uh2->len);
+			uh2->check = 0;
+			sum = csum_partial((u8 *)uh2, (int)uhlen, 0);
+			sum = csum_tcpudp_magic(iph2->saddr, iph2->daddr,
+						uhlen, IPPROTO_UDP, sum);
+			uh2->check = csum_fold(sum);
+			if (uh2->check == 0)
+				uh2->check = CSUM_MANGLED_0;
+			skb->ip_summed = CHECKSUM_NONE;
+		}
 	}
 	ret = NF_ACCEPT;
 unlock_out:
@@ -539,15 +614,16 @@ static long ff_ioctl_set_keys(unsigned long arg)
 					 ff_net.session_key,
 					 ff_net.session_len);
 		ff_net.xcache_valid = true;
-	} else if (req.secret_len >= 16) {
-		/* Lobby/login before session key: GetPayloadKey() falls back
-		 * to the target secret for non-special commands as well. */
-		azixur_ff_xor_cache_init(&ff_net.xcache,
-					 ff_net.secret_key,
-					 ff_net.secret_len);
-		ff_net.xcache_valid = true;
 	} else {
 		ff_net.xcache_valid = false;
+	}
+	if (req.secret_len >= 16) {
+		azixur_ff_xor_cache_init(&ff_net.xcache_secret,
+					 ff_net.secret_key,
+					 ff_net.secret_len);
+		ff_net.xcache_secret_valid = true;
+	} else {
+		ff_net.xcache_secret_valid = false;
 	}
 	if (have_uid) {
 		ff_net.uid = kuid;
@@ -563,6 +639,7 @@ static long ff_ioctl_clear_keys(void)
 	spin_lock_irq(&ff_net.lock);
 	ff_net.keys_enabled = false;
 	ff_net.xcache_valid = false;
+	ff_net.xcache_secret_valid = false;
 	ff_net.stats.keys_enabled = 0;
 	spin_unlock_irq(&ff_net.lock);
 	return 0;

@@ -6,9 +6,9 @@
 
 #define AZIXUR_FF_IOC_MAGIC 0xA7
 #define AZIXUR_FF_MAX_KEY 32
-#define AZIXUR_FF_SAMPLE_MAX 1536
+#define AZIXUR_FF_SAMPLE_MAX 2048
 #define AZIXUR_FF_SAMPLE_RING 8
-#define AZIXUR_FF_MAX_PAIRS 24
+#define AZIXUR_FF_MAX_PAIRS 32
 #define AZIXUR_FF_IDENT_LEN 48
 
 struct azixur_ff_mem_req {
