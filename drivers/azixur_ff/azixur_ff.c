@@ -231,23 +231,54 @@ static void __init azixur_ff_patch_cmdline_value(char *buf, size_t len,
 static void __init azixur_ff_spoof_dt_bootargs(void)
 {
 	struct device_node *np;
-	struct property *prop;
+	struct property *oldprop, *newprop;
+	char *name, *val;
 
 	np = of_find_node_by_path("/chosen");
 	if (!np) {
 		pr_warn("azixur_ff: /chosen DT node not found\n");
 		return;
 	}
-	prop = of_find_property(np, "bootargs", NULL);
-	if (prop && prop->value && prop->length) {
-		char *val = (char *)prop->value;
+	oldprop = of_find_property(np, "bootargs", NULL);
+	if (!oldprop || !oldprop->value || !oldprop->length) {
+		pr_warn("azixur_ff: /chosen bootargs property not found\n");
+		of_node_put(np);
+		return;
+	}
 
-		azixur_ff_patch_cmdline_value(val, prop->length,
-					      "androidboot.serialno=",
-					      AZIXUR_FF_FAKE_SERIAL);
-		azixur_ff_patch_cmdline_value(val, prop->length,
-					      "androidboot.uniqueno=",
-					      AZIXUR_FF_FAKE_UNIQUENO);
+	/*
+	 * The FDT is mapped read-only (fixmap_remap_fdt uses PAGE_KERNEL_RO),
+	 * so never patch oldprop->value in place. Build a writable copy and
+	 * swap the property via of_update_property().
+	 */
+	newprop = kzalloc(sizeof(*newprop), GFP_KERNEL);
+	name = kstrdup(oldprop->name, GFP_KERNEL);
+	val = kmalloc(oldprop->length, GFP_KERNEL);
+	if (!newprop || !name || !val) {
+		pr_warn("azixur_ff: no memory for bootargs copy\n");
+		kfree(newprop);
+		kfree(name);
+		kfree(val);
+		of_node_put(np);
+		return;
+	}
+
+	memcpy(val, oldprop->value, oldprop->length);
+	azixur_ff_patch_cmdline_value(val, oldprop->length,
+				      "androidboot.serialno=",
+				      AZIXUR_FF_FAKE_SERIAL);
+	azixur_ff_patch_cmdline_value(val, oldprop->length,
+				      "androidboot.uniqueno=",
+				      AZIXUR_FF_FAKE_UNIQUENO);
+	newprop->name = name;
+	newprop->value = val;
+	newprop->length = oldprop->length;
+
+	if (of_update_property(np, newprop)) {
+		pr_warn("azixur_ff: failed to update DT bootargs\n");
+		kfree(newprop);
+		kfree(name);
+		kfree(val);
 	}
 	of_node_put(np);
 }
